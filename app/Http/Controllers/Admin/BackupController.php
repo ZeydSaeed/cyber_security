@@ -9,7 +9,6 @@ use App\Platform\Backup\DatabaseExport;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -21,10 +20,10 @@ use Throwable;
  * where to put it. A copy can be saved once, by the person who took it in
  * the same session. Both steps are audited.
  *
- * Each copy asks for the person's own password again (owner's request,
- * 2026-11-21): the file holds every table unencrypted, so an open session
- * alone is not enough. A wrong password is audited too; the route's
- * throttle limits the guesses.
+ * No password is asked for (owner's request, 2026-11-24, replacing the
+ * password step of 2026-11-21): the page is for administrators with
+ * roles.manage only, and every copy is audited. The route's throttle still
+ * limits how often copies are taken.
  */
 class BackupController extends Controller
 {
@@ -37,16 +36,6 @@ class BackupController extends Controller
 
     public function store(Request $request, DatabaseExport $export, AuditLogger $audit, #[CurrentUser] User $user): JsonResponse
     {
-        try {
-            $request->validate(['password' => ['required', 'string', 'current_password:web']]);
-        } catch (ValidationException $exception) {
-            if ($request->filled('password')) {
-                $audit->record('backup.password_refused', actor: $user);
-            }
-
-            throw $exception;
-        }
-
         try {
             $copy = $export->prepare();
         } catch (Throwable $exception) {
